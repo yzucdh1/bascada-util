@@ -1,0 +1,29 @@
+{
+  "option": {
+    "pc": {
+      "bg": {
+        "bgColor": "rgba(0,0,0,0)",
+        "bgLayout": "cover",
+        "bottom": 0,
+        "color": "#1c1a27",
+        "fontSize": "14",
+        "height": "650",
+        "image": {
+          "height": 800,
+          "url": "/bascada/2d/image_1440_bg.png",
+          "width": 1660
+        },
+        "left": 0,
+        "right": 0,
+        "rotate": 0,
+        "top": 0,
+        "width": "1290"
+      },
+      "sort": [
+        "bg"
+      ]
+    }
+  },
+  "theme": "light",
+  "exportSource": "midea-bascada"
+}

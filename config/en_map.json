@@ -1,0 +1,15 @@
+{
+  "不到位": "unknown",
+  "停止": "stop",
+  "关机": "stopped",
+  "到位": "done",
+  "制冷": "cooling",
+  "制热": "heating",
+  "告警": "alarm",
+  "开机": "running",
+  "待机": "standby",
+  "故障": "fault",
+  "正常": "normal",
+  "热水": "hotwater",
+  "运行": "running"
+}

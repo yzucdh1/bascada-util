@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Bascada 场景转换工具</title>
+    <style>
+        :root { --bg:#f5f6f8; --card:#fff; --line:#e3e6eb; --pri:#2f6fed; --txt:#1c1a27; --mut:#7a8291; --ok:#17a673; --err:#d93025; }
+        * { box-sizing:border-box; }
+        body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.6 "Microsoft YaHei",system-ui,sans-serif; }
+        header { background:#fff; border-bottom:1px solid var(--line); padding:16px 24px; }
+        header h1 { margin:0; font-size:18px; }
+        header p { margin:4px 0 0; color:var(--mut); font-size:12px; }
+        main { max-width:1040px; margin:20px auto 60px; padding:0 16px; }
+        .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:16px; }
+        .card h2 { margin:0 0 12px; font-size:15px; }
+        .card[hidden] { display:none; }
+        select,textarea,input[type=file],button { font:inherit; }
+        select { padding:7px 10px; border:1px solid var(--line); border-radius:6px; min-width:280px; background:#fff; }
+        .muted { color:var(--mut); font-size:12px; }
+        .note { margin-top:10px; padding:8px 12px; border-radius:8px; font-size:12px; background:#f3f7ff; border:1px solid #d6e4ff; color:#1d4ed8; word-break:break-all; }
+        .note.warn { background:#fdeceb; border-color:#f5c6c2; color:var(--err); }
+        .drop { position:relative; border:1.5px dashed var(--line); border-radius:8px; padding:14px 16px; margin:10px 0; background:#fbfcfe; cursor:pointer; }
+        .drop.over { border-color:var(--pri); background:#eef4ff; }
+        .drop.done { border-style:solid; border-color:var(--ok); background:#f6fdfa; }
+        .drop input[type=file] { position:absolute; inset:0; opacity:0; cursor:pointer; }
+        .drop .ttl { font-weight:bold; }
+        .drop .tip { color:var(--mut); font-size:12px; margin-top:2px; }
+        .badge { display:inline-block; margin-left:6px; padding:1px 8px; border-radius:10px; font-size:12px; background:#eef2ff; color:#3b5bdb; font-weight:normal; }
+        .filelist { list-style:none; margin:8px 0 0; padding:0; max-height:220px; overflow:auto; }
+        .filelist li { display:flex; align-items:center; gap:10px; padding:3px 0; border-bottom:1px dashed var(--line); font-size:12px; position:relative; z-index:2; }
+        .filelist li:last-child { border-bottom:none; }
+        .filelist .fn { color:var(--pri); flex:1; min-width:0; word-break:break-all; }
+        .filelist .fs { color:var(--mut); white-space:nowrap; }
+        .picked-row { display:flex; align-items:center; gap:8px; margin-top:6px; min-height:22px; position:relative; z-index:2; }
+        .picked { color:var(--pri); font-size:12px; word-break:break-all; }
+        .clear, .rm { position:relative; z-index:2; padding:2px 10px; font-size:12px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--mut); cursor:pointer; }
+        .clear:hover, .rm:hover { border-color:var(--err); color:var(--err); }
+        .clear[hidden] { display:none; }
+        .msg { font-size:12px; color:var(--err); margin-top:4px; position:relative; z-index:2; }
+        .msg[hidden] { display:none; }
+        table { width:100%; border-collapse:collapse; margin-top:8px; }
+        th,td { padding:8px 10px; border-bottom:1px solid var(--line); text-align:left; font-size:13px; vertical-align:top; }
+        th { color:var(--mut); font-weight:normal; }
+        td.act { white-space:nowrap; text-align:right; }
+        button { padding:6px 12px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; margin-left:6px; }
+        button:hover { border-color:var(--pri); color:var(--pri); }
+        .primary { background:var(--pri); border-color:var(--pri); color:#fff; padding:10px 22px; font-size:15px; }
+        .primary:hover { color:#fff; opacity:.9; }
+        .primary:disabled { opacity:.6; cursor:not-allowed; }
+        .tag { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; }
+        .tag.custom { background:#e6f4ee; color:var(--ok); }
+        .tag.builtin { background:#f0f1f4; color:var(--mut); }
+        .tag.fail { background:#fdeceb; color:var(--err); }
+        textarea { width:100%; height:340px; padding:12px; border:1px solid var(--line); border-radius:8px; font-family:Consolas,monospace; font-size:12px; resize:vertical; }
+        .row { display:flex; align-items:center; gap:8px; margin-top:10px; flex-wrap:wrap; }
+        #result { margin-top:12px; padding:12px 14px; border-radius:8px; display:none; word-break:break-all; max-height:520px; overflow:auto; }
+        #result.ok { display:block; background:#e9f7f1; border:1px solid #b7e3d1; color:#0e7a53; }
+        #result.err { display:block; background:#fdeceb; border:1px solid #f5c6c2; color:var(--err); }
+        #result table { background:#fff; }
+        details { margin-top:8px; }
+        pre#logsText { background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px; max-height:320px; overflow:auto; font-size:12px; white-space:pre-wrap; }
+    </style>
+</head>
+<body>
+<header>
+    <h1>Bascada 场景转换工具</h1>
+    <p class="muted">选择模式 → 上传文件（可多选，名称不限） → 按需调整配置 → 排队批量转换，结果打包为 zip 下载</p>
+</header>
+<main>
+    <section class="card">
+        <h2>1. 选择转换模式</h2>
+        <select id="mode"></select>
+        <p class="muted" id="modeDesc"></p>
+    </section>
+
+    <section class="card">
+        <h2>2. 上传所需文件</h2>
+        <div id="files"></div>
+        <div class="note" id="tplNote" hidden></div>
+        <p class="muted">多选位可一次选多个或多次拖入（自动去重）；结果名沿用各自源文件名，多个结果自动打包 zip</p>
+    </section>
+
+    <!-- 配置文件随模式切换：device → color_to_img_base.json，collect → params_board.json -->
+    <section class="card" id="cfgCard" hidden>
+        <h2>3. 转换配置</h2>
+        <p class="muted">不改动则使用内置默认值；编辑保存后立即生效。配置文件不会被删除，回退请用「填入内置默认」后保存。<br>配置目录：<span id="cfgDir">—</span></p>
+        <table>
+            <thead><tr><th>配置文件</th><th>状态</th><th></th></tr></thead>
+            <tbody id="cfgBody"><tr><td colspan="3" class="muted">加载中…</td></tr></tbody>
+        </table>
+        <div id="editor" hidden>
+            <h3 style="margin:14px 0 6px;font-size:14px" id="editorTitle"></h3>
+            <textarea id="cfgText" spellcheck="false"></textarea>
+            <div class="row">
+                <button class="primary" id="btnSaveCfg">保存配置</button>
+                <button id="btnFillDefault">填入内置默认</button>
+                <button id="btnCloseCfg">关闭</button>
+                <span class="muted" id="cfgTip"></span>
+            </div>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2 id="stepTitle">4. 转换</h2>
+        <button class="primary" id="btnConvert">开始转换并下载</button>
+        <p class="muted" id="outName"></p>
+        <div id="result"></div>
+        <details id="logsBox" hidden>
+            <summary class="muted">展开转换日志</summary>
+            <pre id="logsText"></pre>
+        </details>
+    </section>
+</main>
+
+<script>
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    const kb = n => Math.max(1, Math.round((n || 0) / 1024)) + ' KB';
+    const api = (u, opt) => fetch(u, opt).then(async r => {
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || d.ok === false) { const e = new Error(d.error || ('HTTP ' + r.status)); e.detail = d; throw e; }
+        return d;
+    });
+
+    let MODES = [], editing = null, cfgLoadedFor = '', cfgDefault = '';
+    let picked = {};      // 上传位 field -> File[]，多选位会有多项
+    let MAX_FILES = 50;
+
+    const currentMode = () => MODES.find(x => x.name === $('mode').value) || {};
+
+    function bindDrop(drop) {
+        const input = drop.querySelector('input[type=file]');
+        const listEl = drop.querySelector('.filelist');
+        const clearEl = drop.querySelector('.clear');
+        const msgEl = drop.querySelector('.msg');
+
+        // 文件统一由 picked 数组维护，input 只当作选择器：这样多选位也能逐个移除
+        input.addEventListener('change', () => { addFiles(drop, input.files); input.value = ''; });
+        clearEl.addEventListener('click', ev => {
+            ev.preventDefault(); ev.stopPropagation(); // 不冒泡到铺满上传区的透明 input
+            setFiles(drop, []);
+            msgEl.hidden = true;
+        });
+        listEl.addEventListener('click', ev => {
+            const btn = ev.target.closest('.rm'); if (!btn) return;
+            ev.preventDefault(); ev.stopPropagation();
+            const arr = (picked[drop.dataset.field] || []).slice();
+            arr.splice(Number(btn.dataset.i), 1);
+            setFiles(drop, arr);
+        });
+
+        ['dragover', 'dragenter'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
+        ['dragleave', 'drop'].forEach(e => drop.addEventListener(e, ev => {
+            ev.preventDefault(); drop.classList.remove('over');
+            if (ev.dataTransfer.files.length) addFiles(drop, ev.dataTransfer.files);
+        }));
+
+        setFiles(drop, []);
+    }
+
+    // 多选位追加并去重；单选位直接替换为最后一个
+    function addFiles(drop, fileLike) {
+        const field = drop.dataset.field;
+        const multi = drop.dataset.multiple === '1';
+        const anyFile = drop.dataset.any === '1';   // 解码/自动解码等上传位接受任意文件
+        const incoming = Array.from(fileLike || []);
+        let arr = multi ? (picked[field] || []).slice() : [];
+        const seen = new Set(arr.map(f => f.name + ':' + f.size));
+        let dup = 0, bad = 0, over = 0;
+
+        for (const f of incoming) {
+            if (!anyFile && !/\.json$/i.test(f.name) && f.type !== 'application/json') { bad++; continue; }
+            if (!multi) { arr = [{ name: f.name, size: f.size, type: f.type }]; Object.assign(arr[0], {}); arr = [f]; seen.clear(); seen.add(f.name + ':' + f.size); continue; }
+            const key = f.name + ':' + f.size;
+            if (seen.has(key)) { dup++; continue; }
+            if (arr.length >= MAX_FILES) { over++; continue; }
+            seen.add(key); arr.push(f);
+        }
+
+        setFiles(drop, arr);
+        const tips = [];
+        if (dup) tips.push('忽略重复文件 ' + dup + ' 个');
+        if (bad) tips.push('忽略非 .json 文件 ' + bad + ' 个');
+        if (over) tips.push('超过上限 ' + MAX_FILES + ' 个，忽略 ' + over + ' 个');
+        const msgEl = drop.querySelector('.msg');
+        if (tips.length) { msgEl.textContent = tips.join('，'); msgEl.hidden = false; } else msgEl.hidden = true;
+    }
+
+    function setFiles(drop, arr) {
+        picked[drop.dataset.field] = arr;
+        renderDrop(drop);
+        refreshOutName();
+    }
+
+    function renderDrop(drop) {
+        const arr = picked[drop.dataset.field] || [];
+        const total = arr.reduce((s, f) => s + (f.size || 0), 0);
+        drop.querySelector('.filelist').innerHTML = arr.map((f, i) =>
+            `<li><span class="fn">${esc(f.name)}</span><span class="fs">${kb(f.size)}</span><button type="button" class="rm" data-i="${i}">移除</button></li>`).join('');
+        const sum = drop.querySelector('.picked');
+        sum.textContent = arr.length ? (arr.length > 1 ? `已选 ${arr.length} 个文件 · 合计 ${kb(total)}` : `已选择：${arr[0].name}（${kb(arr[0].size)}）`) : '';
+        drop.querySelector('.clear').hidden = !arr.length;
+        drop.classList.toggle('done', arr.length > 0);
+    }
+
+    async function loadModes() {
+        const d = await api('/api/modes');
+        MODES = d.modes;
+        if (d.modes[0] && d.modes[0].maxBatchFiles) MAX_FILES = d.modes[0].maxBatchFiles;
+        const sel = $('mode');
+        sel.innerHTML = MODES.map(m => `<option value="${m.name}">${esc(m.label)}</option>`).join('');
+        sel.value = localStorage.getItem('mode') || MODES[0].name;
+        sel.onchange = () => { localStorage.setItem('mode', sel.value); renderMode(); };
+        renderMode();
+    }
+
+    // 上传位、模板提示、配置区、结果名全部由后端模式声明驱动。
+    function renderMode() {
+        const m = currentMode();
+        picked = {};
+        $('modeDesc').textContent = m.desc || '';
+        $('files').innerHTML = (m.files || []).map(f => `
+    <div class="drop" data-field="${esc(f.field)}" data-role="${esc(f.role || '')}" data-multiple="${f.multiple ? 1 : 0}" data-any="${(f.anyFile || f.autoDecode) ? 1 : 0}">
+      <input type="file" accept="${(f.anyFile || f.autoDecode) ? '' : '.json,application/json'}" ${f.multiple ? 'multiple' : ''}>
+      <div class="ttl">${esc(f.label)}${f.required ? '<span class="req">*必填</span>' : '<span class="opt">（可选）</span>'}
+        ${f.multiple ? `<span class="badge">可多选 · 最多 ${MAX_FILES} 个</span>` : ''}</div>
+      <div class="tip">${esc(f.tip || '')}</div>
+      <ul class="filelist"></ul>
+      <div class="picked-row">
+        <span class="picked"></span>
+        <button type="button" class="clear" hidden>清空</button>
+      </div>
+      <div class="msg" hidden></div>
+    </div>`).join('');
+        document.querySelectorAll('#files .drop').forEach(bindDrop);
+
+        const note = $('tplNote');
+        if (m.templateMode === 'embedded') {
+            note.hidden = false;
+            note.textContent = m.templateNote || '';
+            note.className = 'note' + (m.templateReady ? '' : ' warn');
+        } else {
+            note.hidden = true;
+            note.textContent = '';
+        }
+
+        $('editor').hidden = true;
+        editing = null;
+        clearResult();
+
+        const needCfg = !!m.usesConfig;
+        $('cfgCard').hidden = !needCfg;
+        $('stepTitle').textContent = needCfg ? '4. 转换' : '3. 转换';
+        // 每种模式只展示自己的配置文件；切换下拉框后按新模式重新拉取列表。
+        if (needCfg && cfgLoadedFor !== m.name) loadConfigs();
+    }
+
+    // 与后端 resultNameFor 同规则：源文件名（去扩展名、清非法字符）+ 模式后缀
+    function refreshOutName() {
+        const m = currentMode();
+        const suffix = m.outputSuffix || '-转换结果.json';
+        const srcSpec = (m.files || []).find(f => f.role === 'source');
+        const arr = srcSpec ? (picked[srcSpec.field] || []) : [];
+
+        if (arr.length > 1) {
+            $('outName').textContent = `将生成 ${arr.length} 个结果并打包：${zipHint(m)}（每个结果名 = 各自源文件名 ${suffix}）`;
+            return;
+        }
+        let stem = '';
+        if (arr.length === 1) {
+            stem = arr[0].name.replace(/\.[^.]*$/, '')
+                .replace(/[\\/:*?"<>|]/g, '')
+                .replace(/[\u0000-\u001f]/g, '')
+                .trim().replace(/^[.\s]+|[.\s]+$/g, '');
+            if (stem.length > 80) stem = stem.slice(0, 80);
+        }
+        if (!stem) {
+            stem = String(m.outputName || '').replace(/\.[^.]*$/, '') || '转换结果';
+            $('outName').textContent = '结果将下载为：' + stem + suffix + '　（选定场景文件后自动沿用其文件名）';
+            return;
+        }
+        $('outName').textContent = '结果将下载为：' + stem + suffix;
+    }
+
+    function zipHint(m) {
+        const stem = String(m.outputName || '转换结果').replace(/\.[^.]*$/, '') || '转换结果';
+        return stem + '-批量转换结果-<时间戳>.zip';
+    }
+
+    async function loadConfigs() {
+        const mode = currentMode().name || '';
+        const d = await api('/api/configs?mode=' + encodeURIComponent(mode));
+        cfgLoadedFor = mode;
+        $('cfgDir').textContent = d.dir || '';
+        $('cfgBody').innerHTML = d.configs.map(c => `
+    <tr>
+      <td>${esc(c.file)}</td>
+      <td><span class="tag ${c.exists ? 'custom' : 'builtin'}">${c.exists ? '已自定义' : '内置默认'}</span>
+          <span class="muted">${c.exists ? kb(c.size) + ' · ' + esc(c.mtime) : ''}</span></td>
+      <td class="act">
+        <button data-a="edit" data-f="${esc(c.file)}">查看/编辑</button>
+        <button data-a="down" data-f="${esc(c.file)}">下载</button>
+        <button data-a="up" data-f="${esc(c.file)}">上传</button>
+      </td>
+    </tr>`).join('');
+    }
+
+    $('cfgBody').addEventListener('click', async ev => {
+        const b = ev.target.closest('button'); if (!b) return;
+        const file = b.dataset.f, a = b.dataset.a;
+        try {
+            if (a === 'edit') {
+                const d = await api('/api/config?file=' + encodeURIComponent(file));
+                editing = file;
+                cfgDefault = d.defaultContent || '';
+                $('editorTitle').textContent = file;
+                $('cfgText').value = d.content;
+                $('cfgTip').textContent = d.exists ? '' : '（当前显示内置默认，保存后成为自定义配置）';
+                $('editor').hidden = false;
+                $('editor').scrollIntoView({ behavior: 'smooth' });
+            } else if (a === 'down') {
+                const d = await api('/api/config?file=' + encodeURIComponent(file));
+                downloadText(file, d.content);
+            } else if (a === 'up') {
+                pickLocalJson(async text => {
+                    await api('/api/config?file=' + encodeURIComponent(file), {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: text
+                    });
+                    loadConfigs();
+                });
+            }
+        } catch (e) { alert(e.message); }
+    });
+
+    $('btnFillDefault').onclick = () => {
+        if (!editing) return;
+        if (!confirm('把 ' + editing + ' 的编辑器内容替换为内置默认？\n（还需点「保存配置」才会写入生效）')) return;
+        $('cfgText').value = cfgDefault;
+        $('cfgTip').textContent = '已填入内置默认，点「保存配置」生效';
+    };
+
+    // 借一个隐藏的 file input 让运维从本地选文件覆盖配置（文件名同样不限）
+    function pickLocalJson(cb) {
+        const el = document.createElement('input');
+        el.type = 'file'; el.accept = '.json,application/json';
+        el.onchange = async () => {
+            const f = el.files[0]; if (!f) return;
+            const text = await f.text();
+            try { JSON.parse(text); } catch (e) { alert('JSON 格式错误：' + e.message); return; }
+            try { await cb(text); alert('已上传并生效：' + f.name); } catch (e) { alert('上传失败：' + e.message); }
+        };
+        el.click();
+    }
+
+    $('btnSaveCfg').onclick = async () => {
+        if (!editing) return;
+        try { JSON.parse($('cfgText').value); }
+        catch (e) { $('cfgTip').textContent = 'JSON 格式错误：' + e.message; return; }
+        try {
+            await api('/api/config?file=' + encodeURIComponent(editing), {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: $('cfgText').value
+            });
+            $('cfgTip').textContent = '已保存并生效　' + new Date().toLocaleTimeString();
+            loadConfigs();
+        } catch (e) { $('cfgTip').textContent = '保存失败：' + e.message; }
+    };
+    $('btnCloseCfg').onclick = () => { $('editor').hidden = true; };
+
+    $('btnConvert').onclick = async () => {
+        const btn = $('btnConvert'), res = $('result');
+        const m = currentMode();
+        if (!m.name) return;
+        clearResult();
+
+        if (m.templateMode === 'embedded' && !m.templateReady) {
+            showPlain(res, false, '无法转换：' + (m.templateNote || '内置目标模板不可用'));
+            return;
+        }
+
+        const fd = new FormData();
+        fd.append('mode', m.name);
+        let taskCount = 0;
+        for (const drop of document.querySelectorAll('#files .drop')) {
+            const spec = (m.files || []).find(x => x.field === drop.dataset.field);
+            if (!spec) continue;
+            const arr = picked[spec.field] || [];
+            if (!arr.length) {
+                if (spec.required) { showPlain(res, false, '请先选择「' + spec.label + '」'); return; }
+                continue;
+            }
+            if (!spec.multiple && arr.length > 1) { showPlain(res, false, '「' + spec.label + '」只能上传 1 个文件'); return; }
+            arr.forEach(f => fd.append(spec.field, f, f.name));
+            if (spec.multiple && taskCount === 0) taskCount = arr.length;
+        }
+        if (!taskCount) taskCount = 1;
+
+        btn.disabled = true;
+        btn.textContent = taskCount > 1 ? `排队转换 ${taskCount} 个文件…` : '转换中…';
+        try {
+            const d = await api('/api/convert', { method: 'POST', body: fd });
+            renderResults(d);
+        } catch (e) {
+            showPlain(res, false, '转换失败：' + e.message + ((e.detail && e.detail.log) ? '\n\n' + e.detail.log : ''));
+        } finally {
+            btn.disabled = false; btn.textContent = '开始转换并下载';
+        }
+    };
+
+    // 结果表 + 自动下载：单文件直接下 JSON，多文件下整批 zip（每行也可单独再下）
+    function renderResults(d) {
+        const res = $('result');
+        const rows = (d.results || []).map((r, i) => `
+    <tr>
+      <td>${i + 1}. ${esc(r.source || '—')}</td>
+      <td>${esc(r.filename || '—')}</td>
+      <td>${r.ok ? '<span class="tag custom">成功</span>' : '<span class="tag fail">失败</span>'}<div class="muted">${r.ok ? kb(r.size) : esc(r.error || '')}</div></td>
+      <td class="act">${r.ok ? `<button data-url="${esc(r.url || '')}" data-name="${esc(r.filename)}">下载</button>` : ''}</td>
+    </tr>`).join('');
+
+        const s = d.summary || {};
+        const head = d.allOK
+            ? `全部完成：${s.success}/${s.total} 个文件转换成功`
+            : `完成但有失败：成功 ${s.success || 0} / 共 ${s.total || 0}`;
+
+        res.className = d.allOK ? 'ok' : 'err';
+        res.innerHTML = `<div style="font-weight:bold;margin-bottom:4px">${esc(head)}</div>
+    ${d.zipName ? `<div class="muted">整批结果压缩包：${esc(d.zipName)}（${(d.results || []).filter(r => r.ok).length} 个文件）</div>` : ''}
+    <table><thead><tr><th>源文件</th><th>结果文件</th><th>状态</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+
+        const logs = (d.results || []).map((r, i) => `【${i + 1}】${r.source || ''} -> ${r.filename || ''}  ${r.ok ? 'OK' : 'FAIL: ' + (r.error || '')}\n${r.log || ''}`).join('\n\n');
+        $('logsText').textContent = logs;
+        $('logsBox').hidden = !logs;
+
+        if (d.content) downloadText(d.filename, d.content);           // 单文件：直接下 JSON
+        else if (d.downloadUrl) triggerDownload(d.downloadUrl, d.zipName);
+    }
+
+    $('result').addEventListener('click', ev => {
+        const b = ev.target.closest('button[data-url]'); if (!b) return;
+        if (b.dataset.url) triggerDownload(b.dataset.url, b.dataset.name);
+        else alert('该结果没有单独的下载链接，请使用整批 zip');
+    });
+
+    function clearResult() {
+        const res = $('result');
+        res.className = ''; res.style.display = 'none'; res.innerHTML = '';
+        $('logsBox').hidden = true;
+        $('logsText').textContent = '';
+    }
+
+    function showPlain(el, ok, text) {
+        el.className = ok ? 'ok' : 'err';
+        el.style.display = 'block';
+        el.textContent = text;
+    }
+
+    function downloadText(name, text) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    }
+
+    // 批量结果走后端接口，浏览器直接按 Content-Disposition 落盘（zip 不经过 JS 内存）
+    function triggerDownload(href, name) {
+        const a = document.createElement('a');
+        a.href = href;
+        if (name) a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => a.remove(), 2000);
+    }
+
+    loadModes().catch(e => alert('页面初始化失败：' + e.message));
+</script>
+</body>
+</html>
