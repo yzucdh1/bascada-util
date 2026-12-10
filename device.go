@@ -1103,6 +1103,15 @@ func isFlowLine(node map[string]interface{}) bool {
 	return !strings.EqualFold(ft, "none")
 }
 
+// isFlowReverse 判断节点 flowReverse 属性是否存在且为 true（兼容布尔与字符串两种写法）。
+func isFlowReverse(node map[string]interface{}) bool {
+	v, ok := node["flowReverse"]
+	if !ok || v == nil {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(fmt.Sprint(v)), "true")
+}
+
 // processSimpleLink 直线：端点收集后逐段出图，画法由 flowType 决定。
 func processSimpleLink(node map[string]interface{}, pc map[string]interface{}, sortArr *[]string) {
 	emitLinkSegments(node, collectLinkCoords(node), pc, sortArr)
@@ -1164,7 +1173,7 @@ func emitLinkSegments(node map[string]interface{}, coords []anchor, pc map[strin
 		x1, y1 := transformPoint(coords[i].x, coords[i].y)
 		x2, y2 := transformPoint(coords[i+1].x, coords[i+1].y)
 		if flow {
-			emitFlowLine(x1, y1, x2, y2, flowWidth, strokeColor, pc, sortArr)
+			emitFlowLine(node, x1, y1, x2, y2, flowWidth, strokeColor, pc, sortArr)
 			continue
 		}
 		drawLineSegments(x1, y1, x2, y2, lineWidth, strokeColor, pc, sortArr)
@@ -1185,7 +1194,7 @@ func pointAnchor(pm map[string]interface{}) (anchor, bool) {
 // emitFlowLine 生成一段可流动的 Line 图元（替代静态线贴图）：
 // left/top 取线段包围盒左上角，width/height 取包围盒尺寸，
 // 轨道起点/终点写成相对包围盒的坐标；其余字段默认值与 2D 编辑器的 Line 模块一致。
-func emitFlowLine(x1, y1, x2, y2 float64, lineWidth int, strokeColor string, pc map[string]interface{}, sortArr *[]string) {
+func emitFlowLine(node map[string]interface{}, x1, y1, x2, y2 float64, lineWidth int, strokeColor string, pc map[string]interface{}, sortArr *[]string) {
 	if math.Abs(x2-x1) < 0.5 && math.Abs(y2-y1) < 0.5 {
 		return
 	}
@@ -1194,6 +1203,12 @@ func emitFlowLine(x1, y1, x2, y2 float64, lineWidth int, strokeColor string, pc 
 	top := math.Min(y1, y2)
 	width := math.Abs(x2 - x1)
 	height := math.Abs(y2 - y1)
+
+	// flowReverse 存在且为 true 时 isReverse 取 "false"，其余情况取 "true"
+	isReverse := "true"
+	if isFlowReverse(node) {
+		isReverse = "false"
+	}
 
 	id := nextID()
 	pc[id] = map[string]interface{}{
@@ -1208,6 +1223,7 @@ func emitFlowLine(x1, y1, x2, y2 float64, lineWidth int, strokeColor string, pc 
 		"id":          id,
 		"isFlow":      "true",
 		"isModules":   true,
+		"isReverse":   isReverse,
 		"isStart":     "false",
 		"left":        int(math.Round(left)),
 		"lineColor":   pickLineColor(strokeColor),
